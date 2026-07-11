@@ -63,6 +63,8 @@ export default function InboxView() {
       if (!user) return;
 
       const convs = await db.getConversations(user.id);
+      console.log("Inbox query results - conversations loaded:", JSON.stringify(convs, null, 2));
+
       const userList = await db.getUsers();
       const tpls = await db.getTemplates(user.id);
 
@@ -82,6 +84,89 @@ export default function InboxView() {
     loadInitialData();
   }, []);
 
+  // Poll server for incoming webhook messages to synchronize client-side localStorage state
+  useEffect(() => {
+    const user = getSessionUser();
+    if (!user) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch("/api/webhooks/whatsapp?sync=true");
+        if (res.ok) {
+          const { items } = await res.json();
+          if (items && items.length > 0) {
+            console.log("--- WEBHOOK EVENT RECEIVED FOR SYNC ---", items);
+            let needsRefresh = false;
+
+            for (const item of items) {
+              console.log("Processing webhook message item:", item);
+
+              // Find or create Contact
+              const contactsList = await db.getContacts(user.id);
+              let contact = contactsList.find((c) => c.phone === item.fromPhone || c.phone === `+${item.fromPhone}`);
+              if (!contact) {
+                contact = await db.createContact(user.id, {
+                  name: item.fromName,
+                  phone: item.fromPhone.startsWith("+") ? item.fromPhone : `+${item.fromPhone}`,
+                  notes: "Auto-created via incoming WhatsApp webhook.",
+                  tags: ["New Lead"],
+                });
+                console.log("Contact created via sync:", JSON.stringify(contact, null, 2));
+              }
+
+              // Find or create Conversation
+              let convs = await db.getConversations(user.id);
+              let conv = convs.find((c) => c.contactId === contact!.id);
+              if (!conv) {
+                conv = await db.createConversation(user.id, {
+                  contactId: contact.id,
+                  lastMessage: item.messageBody,
+                });
+                console.log("Conversation created via sync:", JSON.stringify(conv, null, 2));
+              }
+
+              // Create message
+              const newMsg = await db.createMessage(user.id, {
+                conversationId: conv.id,
+                sender: "contact",
+                message: item.messageBody,
+                messageType: item.messageType === "text" ? "text" : item.messageType === "image" ? "image" : "pdf",
+                status: "sent",
+              });
+              console.log("Message created via sync:", JSON.stringify(newMsg, null, 2));
+
+              toast.info(`New message from ${item.fromName}`);
+              needsRefresh = true;
+            }
+
+            if (needsRefresh) {
+              // Reload conversations list
+              const updatedConvs = await db.getConversations(user.id);
+              setConversations(updatedConvs);
+              console.log("Inbox refreshed - conversations reloaded:", JSON.stringify(updatedConvs, null, 2));
+              
+              // If active conversation matches, reload messages
+              if (activeConv) {
+                const updatedActive = updatedConvs.find((c) => c.id === activeConv.id);
+                if (updatedActive) {
+                  const msgs = await db.getMessages(user.id, updatedActive.id);
+                  setMessages(msgs);
+                  console.log(`Inbox refreshed - messages reloaded for conv ${updatedActive.id}:`, JSON.stringify(msgs, null, 2));
+                }
+              } else if (updatedConvs.length > 0) {
+                handleSelectConv(updatedConvs[0]);
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Failed to sync webhook messages:", err);
+      }
+    }, 4000); // Check every 4 seconds
+
+    return () => clearInterval(interval);
+  }, [activeConv]);
+
   useEffect(() => {
     if (feedRef.current) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight;
@@ -94,6 +179,7 @@ export default function InboxView() {
 
     setActiveConv(conv);
     const msgs = await db.getMessages(user.id, conv.id);
+    console.log(`Inbox query results - messages loaded for conv ${conv.id}:`, JSON.stringify(msgs, null, 2));
     setMessages(msgs);
     await db.markMessagesAsRead(user.id, conv.id);
     
@@ -133,6 +219,7 @@ export default function InboxView() {
         status: "sent",
         mediaUrl,
       });
+      console.log("Message created via input form:", JSON.stringify(newMsg, null, 2));
 
       setMessages((prev) => [...prev, newMsg]);
       setInputMsg("");
@@ -168,13 +255,67 @@ export default function InboxView() {
   };
 
   // Webhook integration simulation (simulate incoming message)
-  const handleSimulateIncoming = () => {
-    if (!activeConv) {
-      toast.error("Please select a conversation first.");
-      return;
-    }
+  const handleSimulateIncoming = async () => {
     const user = getSessionUser();
     if (!user) return;
+
+    let targetConv = activeConv;
+
+    if (!targetConv) {
+      toast.info("No active conversation. Creating a test contact and conversation...");
+      try {
+        // Create test contact
+        const contactsList = await db.getContacts(user.id);
+        let testContact = contactsList.find((c) => c.phone === "+15550009999");
+        if (!testContact) {
+          testContact = await db.createContact(user.id, {
+            name: "John Webhook Test",
+            phone: "+15550009999",
+            email: "john.test@example.com",
+            company: "Webhook Simulator Inc",
+            notes: "Created for webhook simulation testing.",
+            tags: ["Simulation"],
+          });
+          console.log("Contact created via simulation:", JSON.stringify(testContact, null, 2));
+        }
+
+        // Create test conversation
+        let convs = await db.getConversations(user.id);
+        let conv = convs.find((c) => c.contactId === testContact!.id);
+        if (!conv) {
+          conv = await db.createConversation(user.id, {
+            contactId: testContact!.id,
+            lastMessage: "Conversation initialized.",
+          });
+          console.log("Conversation created via simulation:", JSON.stringify(conv, null, 2));
+        }
+
+        // Add a first system message to conversation
+        await db.createMessage(user.id, {
+          conversationId: conv.id,
+          sender: "system",
+          message: "System initialized conversation.",
+          messageType: "text",
+          status: "read",
+        });
+
+        // Update list and activate conversation
+        const updatedConvs = await db.getConversations(user.id);
+        setConversations(updatedConvs);
+        
+        targetConv = updatedConvs.find((c) => c.id === conv!.id) || conv;
+        setActiveConv(targetConv);
+        
+        const msgs = await db.getMessages(user.id, targetConv.id);
+        setMessages(msgs);
+        
+        toast.success("Test conversation created successfully.");
+      } catch (err) {
+        console.error("Simulation initialization failed:", err);
+        toast.error("Simulation setup failed.");
+        return;
+      }
+    }
 
     toast.info("Simulating incoming WhatsApp webhook...");
     setTyping(true);
@@ -191,12 +332,13 @@ export default function InboxView() {
         const randomText = textOptions[Math.floor(Math.random() * textOptions.length)];
 
         const newMsg = await db.createMessage(user.id, {
-          conversationId: activeConv.id,
+          conversationId: targetConv!.id,
           sender: "contact",
           message: randomText,
           messageType: "text",
           status: "sent",
         });
+        console.log("Message created via simulation:", JSON.stringify(newMsg, null, 2));
 
         // Add to active chat feed
         setMessages((prev) => [...prev, newMsg]);
@@ -205,7 +347,7 @@ export default function InboxView() {
         const updatedConvs = await db.getConversations(user.id);
         setConversations(updatedConvs);
         
-        toast.success(`New message from ${activeConv.contact?.name || "WhatsApp Client"}`);
+        toast.success(`New message from ${targetConv!.contact?.name || "WhatsApp Client"}`);
       } catch (err) {
         console.error(err);
       }
@@ -229,10 +371,15 @@ export default function InboxView() {
     }
   };
 
-  const filteredConvs = conversations.filter((c) =>
-    c.contact?.name.toLowerCase().includes(search.toLowerCase()) ||
-    c.contact?.phone.includes(search)
-  );
+  const filteredConvs = conversations.filter((c) => {
+    if (!search) return true;
+    const name = c.contact?.name || "Unknown";
+    const phone = c.contact?.phone || "";
+    return (
+      name.toLowerCase().includes(search.toLowerCase()) ||
+      phone.includes(search)
+    );
+  });
 
   return (
     <div className="h-[calc(100vh-8rem)] flex rounded-2xl border border-white/5 bg-zinc-950/20 backdrop-blur-xl overflow-hidden relative">
@@ -278,7 +425,7 @@ export default function InboxView() {
                 >
                   <div className="flex gap-3 min-w-0">
                     <div className="w-9 h-9 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs uppercase flex-shrink-0">
-                      {conv.contact?.name.slice(0, 2) || "WA"}
+                      {conv.contact?.name?.slice(0, 2) || "WA"}
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-xs font-semibold text-zinc-200 truncate">
@@ -471,7 +618,7 @@ export default function InboxView() {
         <div className="w-72 border-l border-white/5 bg-zinc-950/40 p-6 space-y-6 hidden lg:block overflow-y-auto">
           <div className="flex flex-col items-center text-center space-y-3 pb-6 border-b border-white/5">
             <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-400 text-black flex items-center justify-center font-bold text-lg uppercase shadow-md">
-              {activeConv.contact.name.slice(0, 2)}
+              {activeConv.contact.name?.slice(0, 2) || "WA"}
             </div>
             <div>
               <h3 className="font-semibold text-white text-sm">{activeConv.contact.name}</h3>

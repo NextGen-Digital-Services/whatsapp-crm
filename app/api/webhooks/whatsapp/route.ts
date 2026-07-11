@@ -4,6 +4,21 @@ import { db } from "@/lib/db";
 // GET /api/webhooks/whatsapp - Subscription validation hook
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
+  console.log("--- WEBHOOK GET REQUEST RECEIVED ---");
+  console.log("Query Params:", Object.fromEntries(searchParams.entries()));
+  console.log("Headers:", Object.fromEntries(request.headers.entries()));
+
+  // Sync client sandbox state
+  const sync = searchParams.get("sync");
+  if (sync === "true") {
+    if (!(global as any).webhookQueue) {
+      (global as any).webhookQueue = [];
+    }
+    const items = [...(global as any).webhookQueue];
+    (global as any).webhookQueue = []; // Clear queue
+    console.log(`Syncing ${items.length} webhook messages to client dashboard.`);
+    return NextResponse.json({ items });
+  }
 
   const mode = searchParams.get("hub.mode");
   const token = searchParams.get("hub.verify_token");
@@ -17,12 +32,13 @@ export async function GET(request: NextRequest) {
 
   if (mode && token) {
     if (mode === "subscribe" && token === localVerifyToken) {
-      console.log("Meta Webhook verified successfully.");
+      console.log("SUCCESS: Meta Webhook verified successfully.");
       return new Response(challenge, {
         status: 200,
         headers: { "Content-Type": "text/plain" },
       });
     } else {
+      console.log(`FAILURE: Verify token mismatch. Expected: ${localVerifyToken}, Got: ${token}`);
       return new Response("Forbidden", { status: 403 });
     }
   }
@@ -32,8 +48,14 @@ export async function GET(request: NextRequest) {
 
 // POST /api/webhooks/whatsapp - Incoming message event processor
 export async function POST(request: NextRequest) {
+  console.log("POST webhook reached");
   try {
     const body = await request.json();
+    console.log(JSON.stringify(body, null, 2));
+
+    // Save diagnostics
+    (global as any).lastWebhookTimestamp = new Date().toISOString();
+    (global as any).lastPayloadReceived = body;
 
     // Check message payload
     if (
@@ -46,12 +68,12 @@ export async function POST(request: NextRequest) {
       const messageData = value.messages[0];
       const contactData = value.contacts ? value.contacts[0] : null;
 
-      const fromPhone = messageData.from; // e.g. "+15551234567"
+      const fromPhone = messageData.from; // e.g. "15551234567"
       const fromName = contactData ? contactData.profile.name : "WhatsApp User";
       const messageBody = messageData.text ? messageData.text.body : "Attachment message";
       const messageType = messageData.type || "text";
 
-      console.log(`Received WhatsApp msg from ${fromName} (${fromPhone}): ${messageBody}`);
+      console.log(`Parsed Event: Message from ${fromName} (${fromPhone}): "${messageBody}" (${messageType})`);
 
       // Get default tenant ownerId
       const users = await db.getUsers();
@@ -68,6 +90,7 @@ export async function POST(request: NextRequest) {
           notes: "Auto-created via incoming WhatsApp webhook.",
           tags: ["New Lead"],
         });
+        console.log("Contact created in mock DB:", JSON.stringify(contact, null, 2));
 
         // 2. Trigger "Lead Created" automation rule if active
         const automations = await db.getAutomations(ownerId);
@@ -76,15 +99,14 @@ export async function POST(request: NextRequest) {
         );
 
         if (welcomeRule) {
-          // Trigger welcome response simulation
           console.log(`Triggering automation rule: ${welcomeRule.name}`);
-          
           // Create Lead
-          await db.createLead(ownerId, {
+          const lead = await db.createLead(ownerId, {
             contactId: contact.id,
             status: "new",
             source: "WhatsApp Webhook",
           });
+          console.log("Lead created for automation:", JSON.stringify(lead, null, 2));
         }
       }
 
@@ -101,6 +123,8 @@ export async function POST(request: NextRequest) {
           updatedAt: new Date(),
           ownerId,
         };
+        console.log("Conversation created in mock DB:", JSON.stringify(conv, null, 2));
+        
         // Simulating push to local DB cache
         conversationsList.unshift(conv);
         if (typeof window !== "undefined") {
@@ -109,19 +133,34 @@ export async function POST(request: NextRequest) {
       }
 
       // 4. Save incoming message log
-      await db.createMessage(ownerId, {
+      const newMsg = await db.createMessage(ownerId, {
         conversationId: conv.id,
         sender: "contact",
         message: messageBody,
         messageType: messageType === "text" ? "text" : messageType === "image" ? "image" : "pdf",
         status: "read",
       });
+      console.log("Message created in mock DB:", JSON.stringify(newMsg, null, 2));
 
       await db.createLog({
         userId: ownerId,
         action: `Received WhatsApp message from ${fromName}`,
         entity: "Webhook Event",
       });
+
+      // Queue for client-side localStorage sync
+      if (!(global as any).webhookQueue) {
+        (global as any).webhookQueue = [];
+      }
+      (global as any).webhookQueue.push({
+        fromPhone,
+        fromName,
+        messageBody,
+        messageType,
+      });
+      console.log("Message successfully queued for client synchronization.");
+    } else {
+      console.log("Webhook POST skipped: Payload does not contain a message structure.");
     }
 
     return NextResponse.json({ status: "success" }, { status: 200 });

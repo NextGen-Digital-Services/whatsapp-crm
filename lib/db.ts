@@ -608,6 +608,18 @@ class LocalDB {
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   }
 
+  async createConversation(ownerId: string, data: Omit<Conversation, "id" | "ownerId" | "updatedAt">): Promise<Conversation> {
+    const conv: Conversation = {
+      ...data,
+      id: "conv-" + Math.random().toString(36).substr(2, 9),
+      ownerId,
+      updatedAt: new Date(),
+    };
+    this.cache.conversations.unshift(conv);
+    this.saveToStorage();
+    return conv;
+  }
+
   async getMessages(ownerId: string, conversationId: string): Promise<Message[]> {
     return this.cache.messages
       .filter((m) => m.conversationId === conversationId && m.ownerId === ownerId)
