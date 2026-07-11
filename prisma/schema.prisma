@@ -1,0 +1,186 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  AGENT
+}
+
+enum LeadStatus {
+  new
+  contacted
+  follow_up
+  interested
+  converted
+  closed
+}
+
+enum MessageType {
+  text
+  image
+  pdf
+  document
+  template
+}
+
+enum MessageStatus {
+  sent
+  delivered
+  read
+  failed
+}
+
+enum CampaignStatus {
+  draft
+  scheduled
+  sending
+  completed
+  failed
+}
+
+model User {
+  id         String        @id @default(uuid())
+  name       String
+  email      String        @unique
+  role       Role          @default(AGENT)
+  avatar     String?
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+  leads      Lead[]        @relation("UserLeads")
+  logs       ActivityLog[]
+  teamId     String?       @map("team_id")
+  team       Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@map("users")
+}
+
+model Team {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  users     User[]
+
+  @@map("teams")
+}
+
+model Contact {
+  id            String         @id @default(uuid())
+  name          String
+  phone         String         @unique
+  email         String?
+  company       String?
+  notes         String?
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  leads         Lead[]
+  conversations Conversation[]
+  tags          ContactTag[]
+
+  @@map("contacts")
+}
+
+model Lead {
+  id         String     @id @default(uuid())
+  contactId  String     @map("contact_id")
+  contact    Contact    @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  assignedTo String?    @map("assigned_to")
+  agent      User?      @relation("UserLeads", fields: [assignedTo], references: [id], onDelete: SetNull)
+  status     LeadStatus @default(new)
+  source     String?
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  @@map("leads")
+}
+
+model Conversation {
+  id          String    @id @default(uuid())
+  contactId   String    @map("contact_id")
+  contact     Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  lastMessage String?   @map("last_message")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  messages    Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id             String        @id @default(uuid())
+  conversationId String        @map("conversation_id")
+  conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         String        // "system", "agent", "contact"
+  message        String
+  messageType    MessageType   @default(text) @map("message_type")
+  status         MessageStatus @default(sent)
+  mediaUrl       String?       @map("media_url")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  @@map("messages")
+}
+
+model Tag {
+  id       String       @id @default(uuid())
+  name     String       @unique
+  contacts ContactTag[]
+
+  @@map("tags")
+}
+
+model ContactTag {
+  contactId String  @map("contact_id")
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tagId     String  @map("tag_id")
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([contactId, tagId])
+  @@map("contact_tags")
+}
+
+model Template {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  content   String
+  category  String
+  campaigns Campaign[]
+
+  @@map("templates")
+}
+
+model Campaign {
+  id          String         @id @default(uuid())
+  name        String
+  templateId  String         @map("template_id")
+  template    Template       @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  status      CampaignStatus @default(draft)
+  scheduledAt DateTime?      @map("scheduled_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  @@map("campaigns")
+}
+
+model Automation {
+  id         String  @id @default(uuid())
+  name       String
+  triggerType String @map("trigger_type") // e.g. "lead_created", "no_reply_24h"
+  actionType  String @map("action_type")  // e.g. "send_welcome_message", "send_followup"
+  isActive   Boolean @default(true) @map("is_active")
+
+  @@map("automations")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("activity_logs")
+}
