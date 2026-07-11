@@ -26,12 +26,29 @@ export default function DashboardPage() {
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const getSessionUser = () => {
+    try {
+      const cookies = document.cookie.split(";");
+      const sessionCookie = cookies.find((c) => c.trim().startsWith("crm_session="));
+      if (sessionCookie) {
+        const val = decodeURIComponent(sessionCookie.split("=")[1]);
+        return JSON.parse(val);
+      }
+    } catch (err) {
+      console.error("Failed to parse crm_session cookie", err);
+    }
+    return null;
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const contactsList = await db.getContacts();
-      const leadsList = await db.getLeads();
-      const logsList = await db.getLogs();
+      const currentUser = getSessionUser();
+      if (!currentUser) return;
+
+      const contactsList = await db.getContacts(currentUser.id);
+      const leadsList = await db.getLeads(currentUser.id);
+      const logsList = await db.getLogs(currentUser.id);
 
       setContactsCount(contactsList.length);
       setLeadsCount(leadsList.length);

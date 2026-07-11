@@ -22,8 +22,24 @@ export default function ContactsView() {
   const [notes, setNotes] = useState("");
   const [tagsInput, setTagsInput] = useState("");
 
+  const getSessionUser = () => {
+    try {
+      const cookies = document.cookie.split(";");
+      const sessionCookie = cookies.find((c) => c.trim().startsWith("crm_session="));
+      if (sessionCookie) {
+        const val = decodeURIComponent(sessionCookie.split("=")[1]);
+        return JSON.parse(val);
+      }
+    } catch (err) {
+      console.error("Failed to parse crm_session cookie", err);
+    }
+    return null;
+  };
+
   const loadContacts = async () => {
-    const list = await db.getContacts();
+    const user = getSessionUser();
+    if (!user) return;
+    const list = await db.getContacts(user.id);
     setContacts(list);
   };
 
@@ -60,6 +76,12 @@ export default function ContactsView() {
       return;
     }
 
+    const user = getSessionUser();
+    if (!user) {
+      toast.error("User session missing.");
+      return;
+    }
+
     const tags = tagsInput
       .split(",")
       .map((t) => t.trim())
@@ -67,7 +89,7 @@ export default function ContactsView() {
 
     try {
       if (editingContact) {
-        await db.updateContact(editingContact.id, {
+        await db.updateContact(user.id, editingContact.id, {
           name,
           phone,
           email,
@@ -77,7 +99,7 @@ export default function ContactsView() {
         });
         toast.success("Contact updated successfully.");
       } else {
-        await db.createContact({
+        await db.createContact(user.id, {
           name,
           phone,
           email,
@@ -95,8 +117,10 @@ export default function ContactsView() {
   };
 
   const handleDelete = async (id: string) => {
+    const user = getSessionUser();
+    if (!user) return;
     if (confirm("Are you sure you want to delete this contact?")) {
-      await db.deleteContact(id);
+      await db.deleteContact(user.id, id);
       toast.success("Contact deleted successfully.");
       loadContacts();
     }

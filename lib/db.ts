@@ -8,10 +8,6 @@ export const prisma = isRealDb
   ? (globalForPrisma.prisma || new PrismaClient())
   : null;
 
-if (isRealDb && process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
-
 export const hasDbConfig = () => {
   return !!process.env.DATABASE_URL;
 };
@@ -42,6 +38,7 @@ export interface Team {
 
 export interface Contact {
   id: string;
+  ownerId: string;
   name: string;
   phone: string;
   email?: string;
@@ -49,11 +46,12 @@ export interface Contact {
   notes?: string;
   createdAt: Date;
   updatedAt: Date;
-  tags?: string[]; // Simplified for ease of use in frontend
+  tags?: string[];
 }
 
 export interface Lead {
   id: string;
+  ownerId: string;
   contactId: string;
   assignedTo?: string;
   status: LeadStatus;
@@ -66,6 +64,7 @@ export interface Lead {
 
 export interface Conversation {
   id: string;
+  ownerId: string;
   contactId: string;
   lastMessage?: string;
   updatedAt: Date;
@@ -75,6 +74,7 @@ export interface Conversation {
 
 export interface Message {
   id: string;
+  ownerId: string;
   conversationId: string;
   sender: "system" | "agent" | "contact";
   message: string;
@@ -86,6 +86,7 @@ export interface Message {
 
 export interface Template {
   id: string;
+  ownerId: string;
   name: string;
   content: string;
   category: string;
@@ -93,6 +94,7 @@ export interface Template {
 
 export interface Campaign {
   id: string;
+  ownerId: string;
   name: string;
   templateId: string;
   status: CampaignStatus;
@@ -108,6 +110,7 @@ export interface Campaign {
 
 export interface Automation {
   id: string;
+  ownerId: string;
   name: string;
   triggerType: string;
   actionType: string;
@@ -164,6 +167,7 @@ const initialTeams: Team[] = [
 const initialContacts: Contact[] = [
   {
     id: "contact-1",
+    ownerId: "user-3",
     name: "Fahad Khan",
     phone: "+919876543210",
     email: "fahad@example.com",
@@ -175,6 +179,7 @@ const initialContacts: Contact[] = [
   },
   {
     id: "contact-2",
+    ownerId: "user-2",
     name: "Alice Smith",
     phone: "+15551234567",
     email: "alice@example.com",
@@ -186,6 +191,7 @@ const initialContacts: Contact[] = [
   },
   {
     id: "contact-3",
+    ownerId: "user-3",
     name: "Bob Johnson",
     phone: "+442079460192",
     email: "bob@example.com",
@@ -197,6 +203,7 @@ const initialContacts: Contact[] = [
   },
   {
     id: "contact-4",
+    ownerId: "user-3",
     name: "Clara Oswald",
     phone: "+447700900077",
     email: "clara@tardis.org",
@@ -211,6 +218,7 @@ const initialContacts: Contact[] = [
 const initialLeads: Lead[] = [
   {
     id: "lead-1",
+    ownerId: "user-3",
     contactId: "contact-1",
     assignedTo: "user-3",
     status: "interested",
@@ -220,6 +228,7 @@ const initialLeads: Lead[] = [
   },
   {
     id: "lead-2",
+    ownerId: "user-2",
     contactId: "contact-2",
     assignedTo: "user-2",
     status: "new",
@@ -229,6 +238,7 @@ const initialLeads: Lead[] = [
   },
   {
     id: "lead-3",
+    ownerId: "user-3",
     contactId: "contact-3",
     assignedTo: "user-3",
     status: "follow_up",
@@ -241,18 +251,21 @@ const initialLeads: Lead[] = [
 const initialConversations: Conversation[] = [
   {
     id: "conv-1",
+    ownerId: "user-3",
     contactId: "contact-1",
     lastMessage: "I would love to learn more about the pricing structure.",
     updatedAt: new Date("2026-07-11T14:45:00Z"),
   },
   {
     id: "conv-2",
+    ownerId: "user-2",
     contactId: "contact-2",
     lastMessage: "Can we start sending broadcasts immediately?",
     updatedAt: new Date("2026-07-11T12:30:00Z"),
   },
   {
     id: "conv-3",
+    ownerId: "user-3",
     contactId: "contact-3",
     lastMessage: "Thanks, talk to you next Tuesday.",
     updatedAt: new Date("2026-07-10T10:00:00Z"),
@@ -262,6 +275,7 @@ const initialConversations: Conversation[] = [
 const initialMessages: Message[] = [
   {
     id: "msg-1-1",
+    ownerId: "user-3",
     conversationId: "conv-1",
     sender: "contact",
     message: "Hi, I am interested in your WhatsApp CRM solution.",
@@ -271,6 +285,7 @@ const initialMessages: Message[] = [
   },
   {
     id: "msg-1-2",
+    ownerId: "user-3",
     conversationId: "conv-1",
     sender: "agent",
     message: "Hello Fahad! Thanks for reaching out. What kind of workflow are you trying to build?",
@@ -280,6 +295,7 @@ const initialMessages: Message[] = [
   },
   {
     id: "msg-1-3",
+    ownerId: "user-3",
     conversationId: "conv-1",
     sender: "contact",
     message: "I would love to learn more about the pricing structure.",
@@ -289,6 +305,7 @@ const initialMessages: Message[] = [
   },
   {
     id: "msg-2-1",
+    ownerId: "user-2",
     conversationId: "conv-2",
     sender: "contact",
     message: "Can we start sending broadcasts immediately?",
@@ -298,6 +315,7 @@ const initialMessages: Message[] = [
   },
   {
     id: "msg-3-1",
+    ownerId: "user-3",
     conversationId: "conv-3",
     sender: "agent",
     message: "Let's connect next Tuesday at 3 PM BST.",
@@ -307,6 +325,7 @@ const initialMessages: Message[] = [
   },
   {
     id: "msg-3-2",
+    ownerId: "user-3",
     conversationId: "conv-3",
     sender: "contact",
     message: "Thanks, talk to you next Tuesday.",
@@ -319,18 +338,21 @@ const initialMessages: Message[] = [
 const initialTemplates: Template[] = [
   {
     id: "tpl-1",
+    ownerId: "user-3",
     name: "welcome_onboarding",
     content: "Hello {{1}}, welcome to {{2}}! We are thrilled to have you. Click below to verify your account.",
     category: "UTILITY",
   },
   {
     id: "tpl-2",
+    ownerId: "user-3",
     name: "payment_reminder",
     content: "Hi {{1}}, this is a gentle reminder that your invoice of {{2}} is due on {{3}}.",
     category: "UTILITY",
   },
   {
     id: "tpl-3",
+    ownerId: "user-2",
     name: "marketing_launch",
     content: "Hey {{1}}! Get ready for our biggest sale of the summer! Use code SUMMER20 for 20% off all plans.",
     category: "MARKETING",
@@ -340,6 +362,7 @@ const initialTemplates: Template[] = [
 const initialCampaigns: Campaign[] = [
   {
     id: "camp-1",
+    ownerId: "user-3",
     name: "Welcome Onboarding Blast",
     templateId: "tpl-1",
     status: "completed",
@@ -351,6 +374,7 @@ const initialCampaigns: Campaign[] = [
   },
   {
     id: "camp-2",
+    ownerId: "user-2",
     name: "Summer Sale 2026 Promo",
     templateId: "tpl-3",
     status: "scheduled",
@@ -366,6 +390,7 @@ const initialCampaigns: Campaign[] = [
 const initialAutomations: Automation[] = [
   {
     id: "auto-1",
+    ownerId: "user-3",
     name: "Welcome Message on Lead Creation",
     triggerType: "lead_created",
     actionType: "send_welcome_message",
@@ -373,6 +398,7 @@ const initialAutomations: Automation[] = [
   },
   {
     id: "auto-2",
+    ownerId: "user-2",
     name: "24-Hour Follow-up Reminder",
     triggerType: "no_reply_24h",
     actionType: "send_followup",
@@ -397,7 +423,6 @@ const initialLogs: ActivityLog[] = [
   },
 ];
 
-// Helper to handle localStorage and memory cache for the mock DB
 class LocalDB {
   private cache: {
     users: User[];
@@ -475,7 +500,7 @@ class LocalDB {
     }
   }
 
-  // --- CRUD Methods ---
+  // --- Multi-Tenant CRUD Methods ---
   async getUsers(): Promise<User[]> {
     return this.cache.users;
   }
@@ -484,14 +509,15 @@ class LocalDB {
     return this.cache.teams;
   }
 
-  async getContacts(): Promise<Contact[]> {
-    return this.cache.contacts;
+  async getContacts(ownerId: string): Promise<Contact[]> {
+    return this.cache.contacts.filter((x) => x.ownerId === ownerId);
   }
 
-  async createContact(data: Omit<Contact, "id" | "createdAt" | "updatedAt">): Promise<Contact> {
+  async createContact(ownerId: string, data: Omit<Contact, "id" | "ownerId" | "createdAt" | "updatedAt">): Promise<Contact> {
     const contact: Contact = {
       ...data,
       id: "contact-" + Math.random().toString(36).substr(2, 9),
+      ownerId,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -500,9 +526,9 @@ class LocalDB {
     return contact;
   }
 
-  async updateContact(id: string, data: Partial<Contact>): Promise<Contact> {
-    const idx = this.cache.contacts.findIndex(x => x.id === id);
-    if (idx === -1) throw new Error("Contact not found");
+  async updateContact(ownerId: string, id: string, data: Partial<Contact>): Promise<Contact> {
+    const idx = this.cache.contacts.findIndex((x) => x.id === id && x.ownerId === ownerId);
+    if (idx === -1) throw new Error("Contact not found or unauthorized");
     const updated = {
       ...this.cache.contacts[idx],
       ...data,
@@ -513,26 +539,31 @@ class LocalDB {
     return updated;
   }
 
-  async deleteContact(id: string): Promise<boolean> {
-    this.cache.contacts = this.cache.contacts.filter(x => x.id !== id);
-    this.cache.leads = this.cache.leads.filter(x => x.contactId !== id);
-    this.cache.conversations = this.cache.conversations.filter(x => x.contactId !== id);
+  async deleteContact(ownerId: string, id: string): Promise<boolean> {
+    const exists = this.cache.contacts.some((x) => x.id === id && x.ownerId === ownerId);
+    if (!exists) throw new Error("Contact not found or unauthorized");
+    this.cache.contacts = this.cache.contacts.filter((x) => !(x.id === id && x.ownerId === ownerId));
+    this.cache.leads = this.cache.leads.filter((x) => !(x.contactId === id && x.ownerId === ownerId));
+    this.cache.conversations = this.cache.conversations.filter((x) => !(x.contactId === id && x.ownerId === ownerId));
     this.saveToStorage();
     return true;
   }
 
-  async getLeads(): Promise<Lead[]> {
-    return this.cache.leads.map(lead => ({
-      ...lead,
-      contact: this.cache.contacts.find(c => c.id === lead.contactId),
-      agent: this.cache.users.find(u => u.id === lead.assignedTo),
-    }));
+  async getLeads(ownerId: string): Promise<Lead[]> {
+    return this.cache.leads
+      .filter((x) => x.ownerId === ownerId)
+      .map((lead) => ({
+        ...lead,
+        contact: this.cache.contacts.find((c) => c.id === lead.contactId && c.ownerId === ownerId),
+        agent: this.cache.users.find((u) => u.id === lead.assignedTo),
+      }));
   }
 
-  async createLead(data: Omit<Lead, "id" | "createdAt" | "updatedAt">): Promise<Lead> {
+  async createLead(ownerId: string, data: Omit<Lead, "id" | "ownerId" | "createdAt" | "updatedAt">): Promise<Lead> {
     const lead: Lead = {
       ...data,
       id: "lead-" + Math.random().toString(36).substr(2, 9),
+      ownerId,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -540,14 +571,14 @@ class LocalDB {
     this.saveToStorage();
     return {
       ...lead,
-      contact: this.cache.contacts.find(c => c.id === lead.contactId),
-      agent: this.cache.users.find(u => u.id === lead.assignedTo),
+      contact: this.cache.contacts.find((c) => c.id === lead.contactId && c.ownerId === ownerId),
+      agent: this.cache.users.find((u) => u.id === lead.assignedTo),
     };
   }
 
-  async updateLead(id: string, data: Partial<Lead>): Promise<Lead> {
-    const idx = this.cache.leads.findIndex(x => x.id === id);
-    if (idx === -1) throw new Error("Lead not found");
+  async updateLead(ownerId: string, id: string, data: Partial<Lead>): Promise<Lead> {
+    const idx = this.cache.leads.findIndex((x) => x.id === id && x.ownerId === ownerId);
+    if (idx === -1) throw new Error("Lead not found or unauthorized");
     const updated = {
       ...this.cache.leads[idx],
       ...data,
@@ -557,54 +588,55 @@ class LocalDB {
     this.saveToStorage();
     return {
       ...updated,
-      contact: this.cache.contacts.find(c => c.id === updated.contactId),
-      agent: this.cache.users.find(u => u.id === updated.assignedTo),
+      contact: this.cache.contacts.find((c) => c.id === updated.contactId && c.ownerId === ownerId),
+      agent: this.cache.users.find((u) => u.id === updated.assignedTo),
     };
   }
 
-  async getConversations(): Promise<Conversation[]> {
-    return this.cache.conversations.map(conv => {
-      const messages = this.cache.messages.filter(m => m.conversationId === conv.id);
-      const unreadCount = messages.filter(m => m.sender === "contact" && m.status !== "read").length;
-      return {
-        ...conv,
-        contact: this.cache.contacts.find(c => c.id === conv.contactId),
-        unreadCount,
-      };
-    }).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  async getConversations(ownerId: string): Promise<Conversation[]> {
+    return this.cache.conversations
+      .filter((x) => x.ownerId === ownerId)
+      .map((conv) => {
+        const messages = this.cache.messages.filter((m) => m.conversationId === conv.id && m.ownerId === ownerId);
+        const unreadCount = messages.filter((m) => m.sender === "contact" && m.status !== "read").length;
+        return {
+          ...conv,
+          contact: this.cache.contacts.find((c) => c.id === conv.contactId && c.ownerId === ownerId),
+          unreadCount,
+        };
+      })
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   }
 
-  async getMessages(conversationId: string): Promise<Message[]> {
+  async getMessages(ownerId: string, conversationId: string): Promise<Message[]> {
     return this.cache.messages
-      .filter(m => m.conversationId === conversationId)
+      .filter((m) => m.conversationId === conversationId && m.ownerId === ownerId)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }
 
-  async createMessage(data: Omit<Message, "id" | "createdAt">): Promise<Message> {
+  async createMessage(ownerId: string, data: Omit<Message, "id" | "ownerId" | "createdAt">): Promise<Message> {
     const msg: Message = {
       ...data,
       id: "msg-" + Math.random().toString(36).substr(2, 9),
+      ownerId,
       createdAt: new Date(),
     };
     this.cache.messages.push(msg);
 
     // Update conversation last message
-    const convIdx = this.cache.conversations.findIndex(x => x.id === data.conversationId);
+    const convIdx = this.cache.conversations.findIndex((x) => x.id === data.conversationId && x.ownerId === ownerId);
     if (convIdx !== -1) {
       this.cache.conversations[convIdx].lastMessage = data.message;
       this.cache.conversations[convIdx].updatedAt = new Date();
-    } else {
-      // Find or create conversation for this message if needed
-      // Should exist already
     }
 
     this.saveToStorage();
     return msg;
   }
 
-  async markMessagesAsRead(conversationId: string): Promise<boolean> {
-    this.cache.messages = this.cache.messages.map(m => {
-      if (m.conversationId === conversationId && m.sender === "contact") {
+  async markMessagesAsRead(ownerId: string, conversationId: string): Promise<boolean> {
+    this.cache.messages = this.cache.messages.map((m) => {
+      if (m.conversationId === conversationId && m.sender === "contact" && m.ownerId === ownerId) {
         return { ...m, status: "read" };
       }
       return m;
@@ -613,23 +645,28 @@ class LocalDB {
     return true;
   }
 
-  async getTemplates(): Promise<Template[]> {
-    return this.cache.templates;
+  async getTemplates(ownerId: string): Promise<Template[]> {
+    return this.cache.templates.filter((x) => x.ownerId === ownerId);
   }
 
-  async createTemplate(data: Omit<Template, "id">): Promise<Template> {
+  async createTemplate(ownerId: string, data: Omit<Template, "id" | "ownerId">): Promise<Template> {
+    // Check duplicates under same owner
+    const exists = this.cache.templates.some((t) => t.name.toLowerCase() === data.name.toLowerCase() && t.ownerId === ownerId);
+    if (exists) throw new Error("A template with this name already exists in your workspace.");
+
     const template: Template = {
       ...data,
       id: "tpl-" + Math.random().toString(36).substr(2, 9),
+      ownerId,
     };
     this.cache.templates.unshift(template);
     this.saveToStorage();
     return template;
   }
 
-  async updateTemplate(id: string, data: Partial<Template>): Promise<Template> {
-    const idx = this.cache.templates.findIndex(x => x.id === id);
-    if (idx === -1) throw new Error("Template not found");
+  async updateTemplate(ownerId: string, id: string, data: Partial<Template>): Promise<Template> {
+    const idx = this.cache.templates.findIndex((x) => x.id === id && x.ownerId === ownerId);
+    if (idx === -1) throw new Error("Template not found or unauthorized");
     const updated = {
       ...this.cache.templates[idx],
       ...data,
@@ -639,23 +676,28 @@ class LocalDB {
     return updated;
   }
 
-  async deleteTemplate(id: string): Promise<boolean> {
-    this.cache.templates = this.cache.templates.filter(x => x.id !== id);
+  async deleteTemplate(ownerId: string, id: string): Promise<boolean> {
+    const exists = this.cache.templates.some((x) => x.id === id && x.ownerId === ownerId);
+    if (!exists) throw new Error("Template not found or unauthorized");
+    this.cache.templates = this.cache.templates.filter((x) => !(x.id === id && x.ownerId === ownerId));
     this.saveToStorage();
     return true;
   }
 
-  async getCampaigns(): Promise<Campaign[]> {
-    return this.cache.campaigns.map(camp => ({
-      ...camp,
-      template: this.cache.templates.find(t => t.id === camp.templateId),
-    }));
+  async getCampaigns(ownerId: string): Promise<Campaign[]> {
+    return this.cache.campaigns
+      .filter((x) => x.ownerId === ownerId)
+      .map((camp) => ({
+        ...camp,
+        template: this.cache.templates.find((t) => t.id === camp.templateId && t.ownerId === ownerId),
+      }));
   }
 
-  async createCampaign(data: Omit<Campaign, "id" | "createdAt" | "sent" | "delivered" | "read" | "failed">): Promise<Campaign> {
+  async createCampaign(ownerId: string, data: Omit<Campaign, "id" | "ownerId" | "createdAt" | "sent" | "delivered" | "read" | "failed">): Promise<Campaign> {
     const campaign: Campaign = {
       ...data,
       id: "camp-" + Math.random().toString(36).substr(2, 9),
+      ownerId,
       createdAt: new Date(),
       sent: 0,
       delivered: 0,
@@ -667,23 +709,24 @@ class LocalDB {
     return campaign;
   }
 
-  async getAutomations(): Promise<Automation[]> {
-    return this.cache.automations;
+  async getAutomations(ownerId: string): Promise<Automation[]> {
+    return this.cache.automations.filter((x) => x.ownerId === ownerId);
   }
 
-  async createAutomation(data: Omit<Automation, "id">): Promise<Automation> {
+  async createAutomation(ownerId: string, data: Omit<Automation, "id" | "ownerId">): Promise<Automation> {
     const automation: Automation = {
       ...data,
       id: "auto-" + Math.random().toString(36).substr(2, 9),
+      ownerId,
     };
     this.cache.automations.push(automation);
     this.saveToStorage();
     return automation;
   }
 
-  async updateAutomation(id: string, data: Partial<Automation>): Promise<Automation> {
-    const idx = this.cache.automations.findIndex(x => x.id === id);
-    if (idx === -1) throw new Error("Automation not found");
+  async updateAutomation(ownerId: string, id: string, data: Partial<Automation>): Promise<Automation> {
+    const idx = this.cache.automations.findIndex((x) => x.id === id && x.ownerId === ownerId);
+    if (idx === -1) throw new Error("Automation not found or unauthorized");
     const updated = {
       ...this.cache.automations[idx],
       ...data,
@@ -693,17 +736,26 @@ class LocalDB {
     return updated;
   }
 
-  async deleteAutomation(id: string): Promise<boolean> {
-    this.cache.automations = this.cache.automations.filter(x => x.id !== id);
+  async deleteAutomation(ownerId: string, id: string): Promise<boolean> {
+    const exists = this.cache.automations.some((x) => x.id === id && x.ownerId === ownerId);
+    if (!exists) throw new Error("Automation not found or unauthorized");
+    this.cache.automations = this.cache.automations.filter((x) => !(x.id === id && x.ownerId === ownerId));
     this.saveToStorage();
     return true;
   }
 
-  async getLogs(): Promise<ActivityLog[]> {
-    return this.cache.logs.map(l => ({
-      ...l,
-      user: this.cache.users.find(u => u.id === l.userId),
-    })).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  // Audit Logs - filter system logs for general workspace auditing
+  async getLogs(userId?: string): Promise<ActivityLog[]> {
+    let list = this.cache.logs;
+    if (userId) {
+      list = list.filter((l) => l.userId === userId);
+    }
+    return list
+      .map((l) => ({
+        ...l,
+        user: this.cache.users.find((u) => u.id === l.userId),
+      }))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 
   async createLog(data: Omit<ActivityLog, "id" | "createdAt">): Promise<ActivityLog> {

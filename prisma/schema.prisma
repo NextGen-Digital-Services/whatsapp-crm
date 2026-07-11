@@ -45,17 +45,24 @@ enum CampaignStatus {
 }
 
 model User {
-  id         String        @id @default(uuid())
-  name       String
-  email      String        @unique
-  role       Role          @default(AGENT)
-  avatar     String?
-  createdAt  DateTime      @default(now()) @map("created_at")
-  updatedAt  DateTime      @updatedAt @map("updated_at")
-  leads      Lead[]        @relation("UserLeads")
-  logs       ActivityLog[]
-  teamId     String?       @map("team_id")
-  team       Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  role          Role           @default(AGENT)
+  avatar        String?
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  leads         Lead[]         @relation("UserLeads")
+  logs          ActivityLog[]
+  teamId        String?        @map("team_id")
+  team          Team?          @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  contacts      Contact[]      @relation("UserContacts")
+  ownedLeads    Lead[]         @relation("UserOwnedLeads")
+  conversations Conversation[] @relation("UserConversations")
+  messages      Message[]      @relation("UserMessages")
+  templates     Template[]     @relation("UserTemplates")
+  campaigns     Campaign[]     @relation("UserCampaigns")
+  automations   Automation[]   @relation("UserAutomations")
 
   @@map("users")
 }
@@ -70,23 +77,28 @@ model Team {
 }
 
 model Contact {
-  id            String         @id @default(uuid())
-  name          String
-  phone         String         @unique
-  email         String?
-  company       String?
-  notes         String?
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
-  leads         Lead[]
+  id        String       @id @default(uuid())
+  ownerId   String       @map("owner_id")
+  owner     User         @relation("UserContacts", fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String       
+  email     String?
+  company   String?
+  notes     String?
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+  leads     Lead[]
   conversations Conversation[]
-  tags          ContactTag[]
+  tags      ContactTag[]
 
+  @@unique([ownerId, phone])
   @@map("contacts")
 }
 
 model Lead {
   id         String     @id @default(uuid())
+  ownerId    String     @map("owner_id")
+  owner      User       @relation("UserOwnedLeads", fields: [ownerId], references: [id], onDelete: Cascade)
   contactId  String     @map("contact_id")
   contact    Contact    @relation(fields: [contactId], references: [id], onDelete: Cascade)
   assignedTo String?    @map("assigned_to")
@@ -101,6 +113,8 @@ model Lead {
 
 model Conversation {
   id          String    @id @default(uuid())
+  ownerId     String    @map("owner_id")
+  owner       User      @relation("UserConversations", fields: [ownerId], references: [id], onDelete: Cascade)
   contactId   String    @map("contact_id")
   contact     Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
   lastMessage String?   @map("last_message")
@@ -112,6 +126,8 @@ model Conversation {
 
 model Message {
   id             String        @id @default(uuid())
+  ownerId        String        @map("owner_id")
+  owner          User          @relation("UserMessages", fields: [ownerId], references: [id], onDelete: Cascade)
   conversationId String        @map("conversation_id")
   conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         String        // "system", "agent", "contact"
@@ -144,16 +160,21 @@ model ContactTag {
 
 model Template {
   id        String     @id @default(uuid())
-  name      String     @unique
+  ownerId   String     @map("owner_id")
+  owner     User       @relation("UserTemplates", fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
   content   String
   category  String
   campaigns Campaign[]
 
+  @@unique([ownerId, name])
   @@map("templates")
 }
 
 model Campaign {
   id          String         @id @default(uuid())
+  ownerId     String         @map("owner_id")
+  owner       User           @relation("UserCampaigns", fields: [ownerId], references: [id], onDelete: Cascade)
   name        String
   templateId  String         @map("template_id")
   template    Template       @relation(fields: [templateId], references: [id], onDelete: Restrict)
@@ -165,11 +186,13 @@ model Campaign {
 }
 
 model Automation {
-  id         String  @id @default(uuid())
-  name       String
-  triggerType String @map("trigger_type") // e.g. "lead_created", "no_reply_24h"
-  actionType  String @map("action_type")  // e.g. "send_welcome_message", "send_followup"
-  isActive   Boolean @default(true) @map("is_active")
+  id          String  @id @default(uuid())
+  ownerId     String  @map("owner_id")
+  owner       User    @relation("UserAutomations", fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String
+  triggerType String  @map("trigger_type")
+  actionType  String  @map("action_type")
+  isActive    Boolean @default(true) @map("is_active")
 
   @@map("automations")
 }

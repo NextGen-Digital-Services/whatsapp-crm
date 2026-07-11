@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { login } from "@/actions/auth";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { MessageSquare, ShieldAlert, Sparkles, UserCheck } from "lucide-react";
 
 export default function LoginPage() {
@@ -119,6 +120,13 @@ export default function LoginPage() {
             {loading ? "Authenticating..." : "Sign In to Workspace"}
           </button>
         </form>
+
+        <div className="mt-4 text-center text-xs text-zinc-400">
+          Don't have an account?{" "}
+          <Link href="/signup" className="text-emerald-400 font-semibold hover:underline">
+            Register Workspace
+          </Link>
+        </div>
 
         <div className="mt-8 pt-6 border-t border-white/5 space-y-4">
           <div className="flex items-center gap-2 text-xs text-zinc-400 font-medium">

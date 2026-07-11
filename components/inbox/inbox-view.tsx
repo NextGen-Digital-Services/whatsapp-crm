@@ -43,11 +43,28 @@ export default function InboxView() {
 
   const feedRef = useRef<HTMLDivElement>(null);
 
+  const getSessionUser = () => {
+    try {
+      const cookies = document.cookie.split(";");
+      const sessionCookie = cookies.find((c) => c.trim().startsWith("crm_session="));
+      if (sessionCookie) {
+        const val = decodeURIComponent(sessionCookie.split("=")[1]);
+        return JSON.parse(val);
+      }
+    } catch (err) {
+      console.error("Failed to parse crm_session cookie", err);
+    }
+    return null;
+  };
+
   const loadInitialData = async () => {
     try {
-      const convs = await db.getConversations();
+      const user = getSessionUser();
+      if (!user) return;
+
+      const convs = await db.getConversations(user.id);
       const userList = await db.getUsers();
-      const tpls = await db.getTemplates();
+      const tpls = await db.getTemplates(user.id);
 
       setConversations(convs);
       setAgents(userList);
@@ -72,18 +89,23 @@ export default function InboxView() {
   }, [messages, typing]);
 
   const handleSelectConv = async (conv: Conversation) => {
+    const user = getSessionUser();
+    if (!user) return;
+
     setActiveConv(conv);
-    const msgs = await db.getMessages(conv.id);
+    const msgs = await db.getMessages(user.id, conv.id);
     setMessages(msgs);
-    await db.markMessagesAsRead(conv.id);
+    await db.markMessagesAsRead(user.id, conv.id);
     
     // Refresh conversations list to update unread badges
-    const updatedConvs = await db.getConversations();
+    const updatedConvs = await db.getConversations(user.id);
     setConversations(updatedConvs);
   };
 
   const handleSendMessage = async (type: "text" | "image" | "pdf" | "template" | "document" = "text", customContent?: string) => {
     if (!activeConv) return;
+    const user = getSessionUser();
+    if (!user) return;
     
     let text = inputMsg.trim();
     let mediaUrl: string | undefined = undefined;
@@ -103,7 +125,7 @@ export default function InboxView() {
     if (!text && !mediaUrl) return;
 
     try {
-      const newMsg = await db.createMessage({
+      const newMsg = await db.createMessage(user.id, {
         conversationId: activeConv.id,
         sender: "agent",
         message: text,
@@ -130,7 +152,7 @@ export default function InboxView() {
       }, 2000);
 
       // Refresh conversations side panel
-      const updatedConvs = await db.getConversations();
+      const updatedConvs = await db.getConversations(user.id);
       setConversations(updatedConvs);
     } catch (err) {
       toast.error("Failed to send message.");
@@ -151,6 +173,8 @@ export default function InboxView() {
       toast.error("Please select a conversation first.");
       return;
     }
+    const user = getSessionUser();
+    if (!user) return;
 
     toast.info("Simulating incoming WhatsApp webhook...");
     setTyping(true);
@@ -166,7 +190,7 @@ export default function InboxView() {
         ];
         const randomText = textOptions[Math.floor(Math.random() * textOptions.length)];
 
-        const newMsg = await db.createMessage({
+        const newMsg = await db.createMessage(user.id, {
           conversationId: activeConv.id,
           sender: "contact",
           message: randomText,
@@ -178,7 +202,7 @@ export default function InboxView() {
         setMessages((prev) => [...prev, newMsg]);
 
         // Refresh lists
-        const updatedConvs = await db.getConversations();
+        const updatedConvs = await db.getConversations(user.id);
         setConversations(updatedConvs);
         
         toast.success(`New message from ${activeConv.contact?.name || "WhatsApp Client"}`);
@@ -190,12 +214,14 @@ export default function InboxView() {
 
   const handleAssignAgent = async (agentId: string) => {
     if (!activeConv) return;
+    const user = getSessionUser();
+    if (!user) return;
     try {
       // Find contact's active lead if exists to link assignee
-      const leads = await db.getLeads();
+      const leads = await db.getLeads(user.id);
       const lead = leads.find((l) => l.contactId === activeConv.contactId);
       if (lead) {
-        await db.updateLead(lead.id, { assignedTo: agentId });
+        await db.updateLead(user.id, lead.id, { assignedTo: agentId });
       }
       toast.success("Agent assigned successfully");
     } catch (err) {

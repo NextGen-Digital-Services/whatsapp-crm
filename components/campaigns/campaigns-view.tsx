@@ -33,10 +33,27 @@ export default function CampaignsView() {
   const [scheduleType, setScheduleType] = useState<"now" | "later">("now");
   const [scheduledAt, setScheduledAt] = useState("");
 
+  const getSessionUser = () => {
+    try {
+      const cookies = document.cookie.split(";");
+      const sessionCookie = cookies.find((c) => c.trim().startsWith("crm_session="));
+      if (sessionCookie) {
+        const val = decodeURIComponent(sessionCookie.split("=")[1]);
+        return JSON.parse(val);
+      }
+    } catch (err) {
+      console.error("Failed to parse crm_session cookie", err);
+    }
+    return null;
+  };
+
   const loadData = async () => {
-    const campList = await db.getCampaigns();
-    const tplList = await db.getTemplates();
-    const contactList = await db.getContacts();
+    const user = getSessionUser();
+    if (!user) return;
+
+    const campList = await db.getCampaigns(user.id);
+    const tplList = await db.getTemplates(user.id);
+    const contactList = await db.getContacts(user.id);
 
     setCampaigns(campList);
     setTemplates(tplList);
@@ -72,11 +89,17 @@ export default function CampaignsView() {
       return;
     }
 
+    const user = getSessionUser();
+    if (!user) {
+      toast.error("User session missing.");
+      return;
+    }
+
     try {
       const scheduledDate = scheduleType === "later" && scheduledAt ? new Date(scheduledAt) : undefined;
       const status = scheduleType === "later" ? "scheduled" : "completed";
 
-      const newCampaign = await db.createCampaign({
+      const newCampaign = await db.createCampaign(user.id, {
         name,
         templateId,
         status,
@@ -97,7 +120,7 @@ export default function CampaignsView() {
             if (!contactObj) return;
 
             // Find or create conversation
-            const convs = await db.getConversations();
+            const convs = await db.getConversations(user.id);
             let conv = convs.find((cv) => cv.contactId === contactId);
 
             const selectedTpl = templates.find((t) => t.id === templateId);
@@ -106,7 +129,7 @@ export default function CampaignsView() {
               : "Welcome broadcast";
 
             if (conv) {
-              await db.createMessage({
+              await db.createMessage(user.id, {
                 conversationId: conv.id,
                 sender: "agent",
                 message: templateText,
@@ -119,7 +142,7 @@ export default function CampaignsView() {
       }
 
       await db.createLog({
-        userId: "user-1",
+        userId: user.id,
         action: `Launched Campaign "${name}" to ${selectedContacts.length} recipients`,
         entity: "Campaign",
       });

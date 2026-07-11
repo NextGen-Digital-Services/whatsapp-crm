@@ -19,8 +19,24 @@ export default function TemplatesView() {
   const [content, setContent] = useState("");
   const [category, setCategory] = useState("UTILITY");
 
+  const getSessionUser = () => {
+    try {
+      const cookies = document.cookie.split(";");
+      const sessionCookie = cookies.find((c) => c.trim().startsWith("crm_session="));
+      if (sessionCookie) {
+        const val = decodeURIComponent(sessionCookie.split("=")[1]);
+        return JSON.parse(val);
+      }
+    } catch (err) {
+      console.error("Failed to parse crm_session cookie", err);
+    }
+    return null;
+  };
+
   const loadTemplates = async () => {
-    const list = await db.getTemplates();
+    const user = getSessionUser();
+    if (!user) return;
+    const list = await db.getTemplates(user.id);
     setTemplates(list);
   };
 
@@ -51,12 +67,18 @@ export default function TemplatesView() {
       return;
     }
 
+    const user = getSessionUser();
+    if (!user) {
+      toast.error("User session missing.");
+      return;
+    }
+
     try {
       if (editingTemplate) {
-        await db.updateTemplate(editingTemplate.id, { name, content, category });
+        await db.updateTemplate(user.id, editingTemplate.id, { name, content, category });
         toast.success("Template updated successfully.");
       } else {
-        await db.createTemplate({ name, content, category });
+        await db.createTemplate(user.id, { name, content, category });
         toast.success("Template created successfully.");
       }
       setIsModalOpen(false);
@@ -67,8 +89,10 @@ export default function TemplatesView() {
   };
 
   const handleDelete = async (id: string) => {
+    const user = getSessionUser();
+    if (!user) return;
     if (confirm("Are you sure you want to delete this template?")) {
-      await db.deleteTemplate(id);
+      await db.deleteTemplate(user.id, id);
       toast.success("Template deleted successfully.");
       loadTemplates();
     }

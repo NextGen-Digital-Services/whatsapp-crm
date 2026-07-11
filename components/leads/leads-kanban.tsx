@@ -23,10 +23,26 @@ export default function LeadsKanban() {
   const [activeLead, setActiveLead] = useState<Lead | null>(null);
   const [noteEdit, setNoteEdit] = useState("");
 
+  const getSessionUser = () => {
+    try {
+      const cookies = document.cookie.split(";");
+      const sessionCookie = cookies.find((c) => c.trim().startsWith("crm_session="));
+      if (sessionCookie) {
+        const val = decodeURIComponent(sessionCookie.split("=")[1]);
+        return JSON.parse(val);
+      }
+    } catch (err) {
+      console.error("Failed to parse crm_session cookie", err);
+    }
+    return null;
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const list = await db.getLeads();
+      const user = getSessionUser();
+      if (!user) return;
+      const list = await db.getLeads(user.id);
       const userList = await db.getUsers();
       setLeads(list);
       setAgents(userList);
@@ -55,6 +71,9 @@ export default function LeadsKanban() {
     const id = e.dataTransfer.getData("leadId");
     if (!id) return;
 
+    const user = getSessionUser();
+    if (!user) return;
+
     try {
       const originalLead = leads.find((l) => l.id === id);
       if (!originalLead) return;
@@ -65,9 +84,9 @@ export default function LeadsKanban() {
       );
 
       // Persist in database
-      await db.updateLead(id, { status: targetStatus });
+      await db.updateLead(user.id, id, { status: targetStatus });
       await db.createLog({
-        userId: "user-1", // Logged in superadmin mock
+        userId: user.id,
         action: `Moved Lead ${originalLead.contact?.name || ""} to ${targetStatus}`,
         entity: "Lead",
       });
@@ -80,9 +99,12 @@ export default function LeadsKanban() {
   };
 
   const handleAssignAgent = async (leadId: string, agentId: string) => {
+    const user = getSessionUser();
+    if (!user) return;
+
     try {
       const agent = agents.find((a) => a.id === agentId);
-      await db.updateLead(leadId, { assignedTo: agentId });
+      await db.updateLead(user.id, leadId, { assignedTo: agentId });
       
       // Update local state
       setLeads((prev) =>
@@ -94,7 +116,7 @@ export default function LeadsKanban() {
       }
 
       await db.createLog({
-        userId: "user-1",
+        userId: user.id,
         action: `Assigned Lead to ${agent?.name || "Unassigned"}`,
         entity: "Lead",
       });
@@ -107,10 +129,13 @@ export default function LeadsKanban() {
 
   const handleSaveNotes = async () => {
     if (!activeLead) return;
+    const user = getSessionUser();
+    if (!user) return;
+
     try {
-      await db.updateLead(activeLead.id, { source: noteEdit }); // using source as general notes/status in this model or contact notes
+      await db.updateLead(user.id, activeLead.id, { source: noteEdit });
       if (activeLead.contactId) {
-        await db.updateContact(activeLead.contactId, { notes: noteEdit });
+        await db.updateContact(user.id, activeLead.contactId, { notes: noteEdit });
       }
       setActiveLead((prev) => prev ? { ...prev, source: noteEdit, contact: prev.contact ? { ...prev.contact, notes: noteEdit } : undefined } : null);
       toast.success("Notes saved");

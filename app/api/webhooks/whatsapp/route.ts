@@ -53,12 +53,16 @@ export async function POST(request: NextRequest) {
 
       console.log(`Received WhatsApp msg from ${fromName} (${fromPhone}): ${messageBody}`);
 
+      // Get default tenant ownerId
+      const users = await db.getUsers();
+      const ownerId = users[0]?.id || "user-1";
+
       // 1. Find or create Contact
-      let contacts = await db.getContacts();
+      let contacts = await db.getContacts(ownerId);
       let contact = contacts.find((c) => c.phone === fromPhone || c.phone === `+${fromPhone}`);
 
       if (!contact) {
-        contact = await db.createContact({
+        contact = await db.createContact(ownerId, {
           name: fromName,
           phone: fromPhone.startsWith("+") ? fromPhone : `+${fromPhone}`,
           notes: "Auto-created via incoming WhatsApp webhook.",
@@ -66,7 +70,7 @@ export async function POST(request: NextRequest) {
         });
 
         // 2. Trigger "Lead Created" automation rule if active
-        const automations = await db.getAutomations();
+        const automations = await db.getAutomations(ownerId);
         const welcomeRule = automations.find(
           (a) => a.triggerType === "lead_created" && a.isActive
         );
@@ -76,7 +80,7 @@ export async function POST(request: NextRequest) {
           console.log(`Triggering automation rule: ${welcomeRule.name}`);
           
           // Create Lead
-          await db.createLead({
+          await db.createLead(ownerId, {
             contactId: contact.id,
             status: "new",
             source: "WhatsApp Webhook",
@@ -85,7 +89,7 @@ export async function POST(request: NextRequest) {
       }
 
       // 3. Find or Create Conversation
-      let conversationsList = await db.getConversations();
+      let conversationsList = await db.getConversations(ownerId);
       let conv = conversationsList.find((cv) => cv.contactId === contact!.id);
 
       if (!conv) {
@@ -95,16 +99,17 @@ export async function POST(request: NextRequest) {
           contactId: contact.id,
           lastMessage: messageBody,
           updatedAt: new Date(),
+          ownerId,
         };
         // Simulating push to local DB cache
         conversationsList.unshift(conv);
         if (typeof window !== "undefined") {
-          localStorage.setItem("crm_conversations", JSON.stringify(conversationsList));
+          localStorage.setItem(`crm_conversations_${ownerId}`, JSON.stringify(conversationsList));
         }
       }
 
       // 4. Save incoming message log
-      await db.createMessage({
+      await db.createMessage(ownerId, {
         conversationId: conv.id,
         sender: "contact",
         message: messageBody,
@@ -113,7 +118,7 @@ export async function POST(request: NextRequest) {
       });
 
       await db.createLog({
-        userId: undefined, // System activity
+        userId: ownerId,
         action: `Received WhatsApp message from ${fromName}`,
         entity: "Webhook Event",
       });

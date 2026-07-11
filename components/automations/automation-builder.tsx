@@ -14,8 +14,24 @@ export default function AutomationBuilder() {
   const [triggerType, setTriggerType] = useState("lead_created");
   const [actionType, setActionType] = useState("send_welcome_message");
 
+  const getSessionUser = () => {
+    try {
+      const cookies = document.cookie.split(";");
+      const sessionCookie = cookies.find((c) => c.trim().startsWith("crm_session="));
+      if (sessionCookie) {
+        const val = decodeURIComponent(sessionCookie.split("=")[1]);
+        return JSON.parse(val);
+      }
+    } catch (err) {
+      console.error("Failed to parse crm_session cookie", err);
+    }
+    return null;
+  };
+
   const loadAutomations = async () => {
-    const list = await db.getAutomations();
+    const user = getSessionUser();
+    if (!user) return;
+    const list = await db.getAutomations(user.id);
     setAutomations(list);
   };
 
@@ -24,8 +40,11 @@ export default function AutomationBuilder() {
   }, []);
 
   const handleToggleActive = async (id: string, currentVal: boolean) => {
+    const user = getSessionUser();
+    if (!user) return;
+
     try {
-      await db.updateAutomation(id, { isActive: !currentVal });
+      await db.updateAutomation(user.id, id, { isActive: !currentVal });
       setAutomations((prev) =>
         prev.map((a) => (a.id === id ? { ...a, isActive: !currentVal } : a))
       );
@@ -36,8 +55,11 @@ export default function AutomationBuilder() {
   };
 
   const handleDelete = async (id: string) => {
+    const user = getSessionUser();
+    if (!user) return;
+
     if (confirm("Are you sure you want to delete this rule?")) {
-      await db.deleteAutomation(id);
+      await db.deleteAutomation(user.id, id);
       toast.success("Rule deleted");
       loadAutomations();
     }
@@ -50,8 +72,14 @@ export default function AutomationBuilder() {
       return;
     }
 
+    const user = getSessionUser();
+    if (!user) {
+      toast.error("User session missing.");
+      return;
+    }
+
     try {
-      await db.createAutomation({
+      await db.createAutomation(user.id, {
         name,
         triggerType,
         actionType,
@@ -59,7 +87,7 @@ export default function AutomationBuilder() {
       });
 
       await db.createLog({
-        userId: "user-1",
+        userId: user.id,
         action: `Created Automation Rule "${name}"`,
         entity: "Automation",
       });
